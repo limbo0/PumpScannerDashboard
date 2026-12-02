@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pump scanner · launch replay</title>
+<!-- Template for `npm run build` (src/build.ts fills in the data). Facts only: pump-research's ledger, early-buyer and bots files. -->
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.035);
+  --dev: #257de0; --bot: #f47230; --linked: #00b894; --other: #8a8a8a; --ink-series: #191919;
+  --good: #0aac23; --good-text: #006c10; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.04);
+    --dev: #338ced; --bot: #e76624; --linked: #00a888; --other: #7d7d7d; --ink-series: #efefef;
+    --good: #0aac23; --good-text: #53c556; --critical: #dc3c3d;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.04);
+  --dev: #338ced; --bot: #e76624; --linked: #00a888; --other: #7d7d7d; --ink-series: #efefef;
+  --good: #0aac23; --good-text: #53c556; --critical: #dc3c3d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+.viz-root { background: var(--page); color: var(--text-primary); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.sub, .caption { color: var(--text-secondary); font-size: 13px; }
+.caption { margin: 0 0 12px; max-width: 900px; }
+header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
+.card { scroll-margin-top: 64px; background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px; margin-top: 16px; }
+button, select, input { font: inherit; color: inherit; }
+.btn { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.btn:hover { background: var(--wash); }
+.btn[aria-pressed="true"] { border-color: var(--text-primary); font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 4px; }
+.tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 12px 14px; }
+.tile .label { color: var(--text-secondary); font-size: 12.5px; }
+.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; }
+.tile .delta { color: var(--text-secondary); font-size: 12.5px; }
+.filters { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 22px 0 0; padding: 10px 0; position: sticky; top: 0; background: var(--page); z-index: 5; border-bottom: 1px solid var(--ring); }
+.filters .group { display: flex; gap: 4px; align-items: center; }
+.filters .group > span { color: var(--text-secondary); font-size: 12.5px; margin-right: 4px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin: 6px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.line { width: 14px; height: 2px; border-radius: 1px; vertical-align: 3px; }
+table { border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 500; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+svg text { fill: var(--text-secondary); font-size: 11.5px; }
+svg .ink { fill: var(--text-primary); }
+.race-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+@media (max-width: 1000px) { .race-wrap { grid-template-columns: 1fr; } }
+.replay-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .replay-wrap { grid-template-columns: 1fr; } }
+.list-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.list { max-height: 640px; overflow-y: auto; border: 1px solid var(--ring); border-radius: 10px; }
+.list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--grid); padding: 7px 10px; cursor: pointer; }
+.list button:hover { background: var(--wash); }
+.list button[aria-current="true"] { background: var(--wash); box-shadow: inset 3px 0 0 var(--dev); }
+.list .sym { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list .meta { color: var(--text-secondary); font-size: 12px; grid-column: 1 / -1; }
+.status { font-size: 12.5px; white-space: nowrap; }
+.status.win { color: var(--good-text); } .status.loss { color: var(--critical); } .status.na { color: var(--text-secondary); }
+.rp-head { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.rp-head .title { font-size: 17px; font-weight: 600; }
+.zone { margin: 6px 0 4px; font-size: 13.5px; }
+.player { display: flex; gap: 10px; align-items: center; margin: 8px 0 2px; }
+.player input[type=range] { flex: 1; }
+.player .clock { font-variant-numeric: tabular-nums; min-width: 64px; color: var(--text-secondary); }
+a { color: inherit; text-decoration-color: var(--axis); }
+#tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); max-width: 320px; display: none; }
+#tip .v { font-weight: 600; font-size: 13.5px; }
+#tip .k { color: var(--text-secondary); }
+details summary { cursor: pointer; color: var(--text-secondary); }
+.note { color: var(--text-secondary); font-size: 12.5px; margin-top: 6px; }
+.empty { color: var(--text-secondary); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Launch replay</h1>
+      <div class="sub" id="asof"></div>
+    </div>
+    <button class="btn" id="theme" type="button" title="Switch light / dark">Theme: auto</button>
+  </header>
+
+  <section class="tiles" id="tiles" aria-label="Headline numbers"></section>
+
+  <section class="card" id="daily">
+    <h2>Is the round-amount edge holding?</h2>
+    <p class="caption">Real devs (ledger facts), per IST day of creation: closed plain SOL launches with a 2–5 SOL dev buy and no other wallet in the create tx
+      (pump-research's <code>launch-rules</code> population). If bots stop favouring round amounts, the two lines should meet. Each day is one or two ~5 h runs at
+      different hours, so day-to-day changes also mix the time of day. Whiskers: 90% Wilson interval.</p>
+    <div class="row2">
+      <div><div class="sub">Real devs' win rate</div><div id="dailyWin"></div></div>
+      <div><div class="sub">Bots' total return on their settled trades (net SOL ÷ SOL in), 2–5 SOL coins with no linked early buyer</div><div id="dailyBots"></div></div>
+    </div>
+    <div class="legend"><span><i class="line" style="background:var(--ink-series)"></i>Round amount (x.00 SOL), filled dot</span><span><i class="line" style="background:var(--other)"></i>Other amounts, open dot</span></div>
+    <details><summary>Table</summary><div id="dailyTable"></div></details>
+  </section>
+
+  <nav class="filters" aria-label="Filters for the exit race and the replay list">
+    <div class="group" data-f="band"><span>Dev buy</span>
+      <button class="btn" data-v="any" aria-pressed="true">Any</button><button class="btn" data-v="lt2">≤ 2 SOL</button>
+      <button class="btn" data-v="2to5">2–5 SOL</button><button class="btn" data-v="gt5">&gt; 5 SOL</button></div>
+    <div class="group" data-f="amount"><span>Amount</span>
+      <button class="btn" data-v="any" aria-pressed="true">Any</button><button class="btn" data-v="round">Round (x.00)</button><button class="btn" data-v="other">Other</button></div>
+    <div class="group" data-f="outcome"><span>Real dev</span>
+      <button class="btn" data-v="any" aria-pressed="true">Any</button><button class="btn" data-v="win">Won</button><button class="btn" data-v="loss">Lost</button></div>
+  </nav>
+
+  <section class="card" id="race">
+    <h2>The exit race: when the dev sold, against its bots</h2>
+    <p class="caption" id="raceCaption"></p>
+    <div class="race-wrap">
+      <div><div id="raceBins"></div><div id="raceChart"></div></div>
+      <div>
+        <div class="sub" style="margin-bottom:6px">The dev's first sell (the groups in pump-research's <code>reports/bots-*.md</code>)</div>
+        <div id="raceTable"></div>
+        <p class="note">Facts, not a controlled experiment: the dev also sees how the coin goes before choosing when to sell. Click a dot to replay that launch.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="replay">
+    <h2>Replay a launch</h2>
+    <p class="caption">Every Pump trade in the coin's first seconds (early-buyer files), the real dev's own trades (ledger) and each bot's exit (bots file).
+      Time is seconds after the create tx by block time; trades inside one second are spread by slot order.</p>
+    <div class="replay-wrap">
+      <div>
+        <div class="list-tools">
+          <button class="btn" id="rnd" type="button">Random</button>
+          <button class="btn" id="prev" type="button" aria-label="Previous launch">←</button>
+          <button class="btn" id="next" type="button" aria-label="Next launch">→</button>
+          <select id="sort" class="btn" aria-label="Sort launches">
+            <option value="new">Newest first</option><option value="bots">Most bot buying</option>
+            <option value="best">Best result</option><option value="worst">Worst result</option></select>
+        </div>
+        <div class="sub" id="listCount" style="margin-bottom:6px"></div>
+        <div class="list" id="list" role="list"></div>
+      </div>
+      <div id="rp"></div>
+    </div>
+  </section>
+
+  <details class="card" id="status">
+    <summary>Data: runs and RPC usage</summary>
+    <div id="statusBody" style="margin-top:10px"></div>
+  </details>
+</div>
+<div id="tip" role="tooltip"></div>
+</div>
+
+<script>
+"use strict";
+const D = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const tip = $("tip");
+
+// ---------- helpers ----------
+function s(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, str, attrs) { const e = s("text", Object.assign({ x, y }, attrs || {}), parent); e.textContent = str; return e; }
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) { if (k === "class") e.className = attrs[k]; else if (k === "style") e.style.cssText = attrs[k]; else e.setAttribute(k, attrs[k]); }
+  for (const c of kids) if (c !== null && c !== undefined) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+const pct = (x, d = 1) => Number.isFinite(x) ? `${(x * 100).toFixed(d)}%` : "–";
+const spct = (x, d = 0) => Number.isFinite(x) ? `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(d)}%` : "–";
+const ssol = (x, d = 2) => Number.isFinite(x) ? `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(d)} SOL` : "–";
+const short = (w) => `${w.slice(0, 4)}…${w.slice(-4)}`;
+const ist = (u) => new Date((u + 19800) * 1000).toISOString().slice(0, 16).replace("T", " ") + " IST";
+const isRound = (x) => x >= 0.995 && Math.abs(x - Math.round(x)) < 0.005;
+const fmtAmt = (a) => `${a.toFixed(isRound(a) ? 2 : 3).replace(/0$/, "")} SOL`;
+const med = (xs) => { if (!xs.length) return NaN; const t = [...xs].sort((a, b) => a - b); return t[Math.min(t.length - 1, Math.floor(t.length * 0.5))]; };
+function wilson(k, n, z = 1.645) { if (!n) return [NaN, NaN]; const p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [Math.max(0, c - m), Math.min(1, c + m)]; }
+const hash = (str) => { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return ((x >>> 0) % 10000) / 10000; };
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const STATUS = D.status;
+function statusEl(r) {
+  const st = STATUS[r.st];
+  if (st === "win") return h("span", { class: "status win" }, "✓ won ", r.cost ? spct(r.res / r.cost) : "");
+  if (st === "loss") return h("span", { class: "status loss" }, "✗ lost ", r.cost ? spct(r.res / r.cost) : "");
+  return h("span", { class: "status na" }, "○ ", st);
+}
+function showTip(ev, lines) {
+  tip.replaceChildren(...lines.map(([v, k], i) => h("div", null, v ? h("span", { class: i === 0 ? "v" : "" }, v) : null, k ? h("span", { class: "k" }, (v ? " " : "") + k) : null)));
+  tip.style.display = "block";
+  const r = tip.getBoundingClientRect(); let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14; if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+// Nearest-point hover: the pointer only has to be closest (within `radius` px), not on the mark.
+function nearest(svg, items, radius, onHover, onClick) {
+  let cur = null;
+  const find = (ev) => { const b = svg.getBoundingClientRect(), px = ev.clientX - b.left, py = ev.clientY - b.top; let best = null, bd = radius * radius;
+    for (const it of items) { const d = (it.px - px) ** 2 + (it.py - py) ** 2; if (d < bd) { bd = d; best = it; } } return best; };
+  svg.addEventListener("pointermove", (ev) => { const it = find(ev); if (it !== cur) { if (cur && cur.el) cur.el.removeAttribute("data-hover"); cur = it; if (it && it.el) it.el.setAttribute("data-hover", "1"); }
+    if (it) { onHover(ev, it); svg.style.cursor = onClick ? "pointer" : "default"; } else { hideTip(); svg.style.cursor = "default"; } });
+  svg.addEventListener("pointerleave", () => { if (cur && cur.el) cur.el.removeAttribute("data-hover"); cur = null; hideTip(); });
+  if (onClick) svg.addEventListener("click", (ev) => { const it = find(ev); if (it) onClick(it); });
+}
+function axisX(g, x, y0, ticks, fmt, top) { for (const v of ticks) { const X = x(v); s("line", { x1: X, x2: X, y1: y0, y2: y0 + (top ? -4 : 4), stroke: css("--axis") }, g); txt(g, X, y0 + (top ? -8 : 16), fmt(v), { "text-anchor": "middle" }); } }
+
+// ---------- header, tiles, status ----------
+$("asof").textContent = `On-chain facts · data as of ${D.dataAt} · built ${D.builtAt} · ${D.counts.runs} runs, ${D.counts.launches.toLocaleString()} ledger launches, `
+  + `${D.counts.early.toLocaleString()} with early trades, ${D.counts.bots.toLocaleString()} bots`;
+{
+  const T = D.tiles, rate = ([n, k]) => n ? k / n : NaN, z = T.zones;
+  const tiles = [
+    ["Round 2–5 SOL dev buys won", pct(rate(T.round)), `${T.round[0].toLocaleString()} closed launches (no bundle)`],
+    ["Other 2–5 SOL amounts won", pct(rate(T.other)), `${T.other[0].toLocaleString()} closed launches (no bundle)`],
+    ["Dev sold after the first bot, before half of them", pct(rate(z[1])), `${z[1][0]} launches · before any bot: ${pct(rate(z[0]), 0)} (${z[0][0]})`],
+    ["Dev sold after half its bots", pct(rate(z[2])), `${z[2][0]} launches`],
+    ["Bots' return, round 2–5 SOL coins", spct(T.botsRound[1] / T.botsRound[2], 1), `other amounts ${spct(T.botsOther[1] / T.botsOther[2], 1)} · ${T.botsRound[0].toLocaleString()} / ${T.botsOther[0].toLocaleString()} trades`],
+    ["Bots' first sell after the create", `${T.botSells[1]} s`, `median; middle half ${T.botSells[0]}–${T.botSells[2]} s`],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([l, v, d]) => h("div", { class: "tile" }, h("div", { class: "label" }, l), h("div", { class: "value" }, v), h("div", { class: "delta" }, d))));
+}
+{
+  const runs = h("table", null, h("tr", null, ...["run (UTC start id)", "start", "discovery / follow (min)", "polls", "coins", "ws gaps"].map((x) => h("th", null, x))),
+    ...D.runs.map((r) => h("tr", null, h("td", null, r.id), h("td", null, r.start), h("td", { class: "num" }, `${r.collectMin} / ${r.followMin}`),
+      h("td", null, r.fastSec ? `${r.pollSec} s (+${r.fastSec} s fast lane)` : `${r.pollSec} s`), h("td", { class: "num" }, r.coins.toLocaleString()), h("td", { class: "num" }, r.gaps))));
+  const usage = h("table", null, h("tr", null, ...["endpoint", "used", "limit", "cycle end", "as of"].map((x) => h("th", null, x))),
+    ...D.usage.map((u) => h("tr", null, h("td", null, u.host), h("td", { class: "num" }, u.used === null ? "–" : `${u.used.toLocaleString()} ${u.unit}${u.limit ? ` (${pct(u.used / u.limit, 0)})` : ""}`),
+      h("td", { class: "num" }, u.limit === null ? (u.error || "–") : u.limit.toLocaleString()), h("td", null, u.cycleEnd || "–"), h("td", null, u.at))));
+  $("statusBody").replaceChildren(runs, h("div", { style: "height:14px" }), usage);
+}
+
+// ---------- the round-amount edge by day ----------
+function drawDaily(host, rows, opts) {
+  const W = Math.max(320, host.clientWidth || 520), H = 220, m = { l: 44, r: 96, t: 14, b: 28 };
+  const svg = s("svg", { width: W, height: H, role: "img", "aria-label": opts.label });
+  const n = rows.length, x = (i) => m.l + (n === 1 ? (W - m.l - m.r) / 2 : i * (W - m.l - m.r) / (n - 1));
+  const [lo, hi] = opts.domain, y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+  const g = s("g", null, svg);
+  for (const v of opts.ticks) { s("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 && lo < 0 ? css("--axis") : css("--grid") }, g); txt(g, m.l - 6, y(v) + 4, opts.fmt(v), { "text-anchor": "end" }); }
+  rows.forEach((r, i) => txt(g, x(i), H - 8, r.day.slice(5), { "text-anchor": "middle" }));
+  const items = [];
+  for (const [key, color, filled, name] of [["round", css("--ink-series"), true, "Round x.00"], ["other", css("--other"), false, "Other amounts"]]) {
+    const pts = rows.map((r, i) => ({ r, i, v: opts.value(r, key) })).filter((p) => Number.isFinite(p.v.y));
+    if (pts.length > 1) s("polyline", { points: pts.map((p) => `${x(p.i)},${y(p.v.y)}`).join(" "), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+    for (const p of pts) {
+      if (p.v.lo !== undefined && Number.isFinite(p.v.lo)) s("line", { x1: x(p.i), x2: x(p.i), y1: y(p.v.lo), y2: y(p.v.hi), stroke: color, "stroke-width": 1.5, "stroke-linecap": "round", opacity: 0.55 }, g);
+      const c = s("circle", { cx: x(p.i), cy: y(p.v.y), r: 4.5, fill: filled ? color : css("--surface-1"), stroke: filled ? css("--surface-1") : color, "stroke-width": 2 }, g);
+      items.push({ px: x(p.i), py: y(p.v.y), el: c, name, p });
+    }
+    const lastP = pts[pts.length - 1];
+    if (lastP) txt(g, x(lastP.i) + 10, y(lastP.v.y) + 4, name, { class: "ink" });
+  }
+  // Keep the two end labels apart: if they collide, the lower one moves down.
+  const ends = [...svg.querySelectorAll("text.ink")]; if (ends.length === 2) { const [a, b] = ends.map((e) => +e.getAttribute("y")); if (Math.abs(a - b) < 14) { const lower = a > b ? ends[0] : ends[1]; lower.setAttribute("y", Math.max(a, b) + (14 - Math.abs(a - b))); } }
+  host.replaceChildren(svg);
+  nearest(svg, items, 22, (ev, it) => showTip(ev, opts.tip(it)));
+}
+function renderDaily() {
+  const rows = D.daily;
+  drawDaily($("dailyWin"), rows, { label: "Win rate of real devs per day, round vs other 2–5 SOL dev buys", domain: [0, 1], ticks: [0, 0.25, 0.5, 0.75, 1], fmt: (v) => pct(v, 0),
+    value: (r, k) => { const [n, w] = r[k]; if (!n) return { y: NaN }; const [lo, hi] = wilson(w, n); return { y: w / n, lo, hi }; },
+    tip: (it) => { const [n, w] = it.p.r[it.name.startsWith("Round") ? "round" : "other"]; const [lo, hi] = wilson(w, n);
+      return [[pct(w / n), `won · ${it.name}`], [null, `${w} of ${n} closed launches · ${it.p.r.day}`], [null, `90% interval ${pct(lo, 0)}–${pct(hi, 0)}`]]; } });
+  const ret = (r, k) => { const [n, net, inn] = r[k === "round" ? "botsRound" : "botsOther"]; return n && inn ? { y: net / inn, n, net, inn } : { y: NaN }; };
+  const all = rows.flatMap((r) => ["round", "other"].map((k) => ret(r, k).y)).filter(Number.isFinite);
+  const ext = Math.max(0.05, ...all.map(Math.abs)) * 1.15, step = ext > 0.2 ? 0.1 : ext > 0.1 ? 0.05 : 0.02;
+  const ticks = []; for (let v = -Math.floor(ext / step) * step; v <= ext + 1e-9; v += step) ticks.push(Math.round(v * 1000) / 1000);
+  drawDaily($("dailyBots"), rows, { label: "Bots' total return per day on round vs other 2–5 SOL coins", domain: [-ext, ext], ticks, fmt: (v) => spct(v, 0),
+    value: ret, tip: (it) => [[spct(it.p.v.y, 1), `bots' return · ${it.name}`], [null, `${ssol(it.p.v.net)} on ${it.p.v.inn.toFixed(1)} SOL in · ${it.p.v.n} trades · ${it.p.r.day}`]] });
+  $("dailyTable").replaceChildren(h("table", null,
+    h("tr", null, ...["day (IST)", "round: launches", "won", "other: launches", "won", "bots' return, round", "bots' return, other"].map((x) => h("th", { class: x.startsWith("day") ? "" : "num" }, x))),
+    ...rows.map((r) => h("tr", null, h("td", null, r.day), h("td", { class: "num" }, r.round[0]), h("td", { class: "num" }, r.round[0] ? pct(r.round[1] / r.round[0]) : "–"),
+      h("td", { class: "num" }, r.other[0]), h("td", { class: "num" }, r.other[0] ? pct(r.other[1] / r.other[0]) : "–"),
+      h("td", { class: "num" }, r.botsRound[2] ? spct(r.botsRound[1] / r.botsRound[2], 1) : "–"), h("td", { class: "num" }, r.botsOther[2] ? spct(r.botsOther[1] / r.botsOther[2], 1) : "–")))));
+}
+
+// ---------- filters ----------
+const F = { band: "any", amount: "any", outcome: "any" };
+const pass = (r) => (F.band === "any" || (F.band === "lt2" ? r.a <= 2 : F.band === "2to5" ? r.a > 2 && r.a <= 5 : r.a > 5))
+  && (F.amount === "any" || (F.amount === "round") === isRound(r.a))
+  && (F.outcome === "any" || STATUS[r.st] === F.outcome);
+for (const g of document.querySelectorAll(".filters .group")) g.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  for (const x of g.querySelectorAll("button")) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  F[g.dataset.f] = b.dataset.v; renderRace(); renderList();
+});
+
+// ---------- the exit race ----------
+const BINS = [[-Infinity, -10, "< −10"], [-10, -5, "−10…−5"], [-5, -2, "−5…−2"], [-2, 0, "−2…0"], [0, 2, "0…2"], [2, 5, "2…5"], [5, 10, "5…10"], [10, Infinity, "> 10"]];
+function binOf(dx) { return BINS.findIndex((b) => dx > b[0] && dx <= b[1]); }
+let selected = null;
+function renderRace() {
+  const pts = D.race.filter((p) => pass(D.replays[p.i]));
+  $("raceCaption").textContent = `Each dot is one closed launch with ≥ 2 settled bots and no linked early buyer (${pts.length} of ${D.race.length} shown; `
+    + `${D.tiles.raceNoSell} more had no Pump sell by the dev). Across: the dev's first sell minus its bots' median first sell, in whole seconds `
+    + `(axis stretched near 0; dots spread ±0.3 s so they don't stack; beyond ±30 s pinned to the edge); left of 0 = the dev sold before half its bots had. Up: the dev's result per SOL spent; above 0 = a win (above +300% pinned to the top).`;
+  // Bins strip: win rate per band of seconds, with its count.
+  const host = $("raceChart"), W = Math.max(360, host.clientWidth || 800), m = { l: 52, r: 16 };
+  // Stretched near 0 (signed log scale: most launches sit within ±10 s of their median bot); ticks carry the seconds.
+  const X0 = -30, X1 = 30, f = (v) => Math.sign(v) * Math.log1p(Math.abs(v) / 2), F0 = f(X0), F1 = f(X1);
+  const x = (v) => m.l + (f(Math.max(X0, Math.min(X1, v))) - F0) / (F1 - F0) * (W - m.l - m.r);
+  const bins = BINS.map((b) => ({ b, ps: pts.filter((p) => binOf(p.dx) === BINS.indexOf(b)) }));
+  {
+    const Hb = 92, svg = s("svg", { width: W, height: Hb, role: "img", "aria-label": "Win rate by when the dev sold relative to its median bot" }), g = s("g", null, svg);
+    const yb = (v) => 20 + (1 - v) * 56, items = [];
+    s("line", { x1: m.l, x2: W - m.r, y1: yb(0), y2: yb(0), stroke: css("--axis") }, g);
+    txt(g, m.l - 6, yb(1) + 4, "100%", { "text-anchor": "end" }); txt(g, m.l - 6, yb(0) + 4, "0", { "text-anchor": "end" });
+    s("line", { x1: m.l, x2: W - m.r, y1: yb(1), y2: yb(1), stroke: css("--grid") }, g);
+    for (const { b, ps } of bins) {
+      const cx = (x(Math.max(X0, b[0])) + x(Math.min(X1, b[1]))) / 2, n = ps.length, k = ps.filter((p) => p.win).length;
+      if (!n) { txt(g, cx, yb(0) + 14, "–", { "text-anchor": "middle" }); continue; }
+      const v = k / n, top = yb(v), bw = 22;
+      const path = `M${cx - bw / 2},${yb(0)} V${top + 4} Q${cx - bw / 2},${top} ${cx - bw / 2 + 4},${top} H${cx + bw / 2 - 4} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + 4} V${yb(0)} Z`;
+      const el = s("path", { d: path, fill: css("--dev"), opacity: n < 20 ? 0.45 : 1 }, g);
+      txt(g, cx, top - 5, `${pct(v, 0)}`, { "text-anchor": "middle", class: "ink" });
+      txt(g, cx, yb(0) + 13, `n ${n}`, { "text-anchor": "middle" });
+      items.push({ px: cx, py: (top + yb(0)) / 2, el, b, n, k });
+    }
+    $("raceBins").replaceChildren(h("div", { class: "sub" }, "Real devs' win rate by when they first sold (seconds from their median bot's first sell; faded: fewer than 20 launches)"), svg);
+    nearest(svg, items, 30, (ev, it) => showTip(ev, [[pct(it.k / it.n), "won"], [null, `${it.k} of ${it.n} launches · dev sold ${it.b[2]} s from the median bot`]]));
+  }
+  // Scatter.
+  const H = 360, mt = 14, mb = 34, Y0 = -1, Y1 = 3, y = (v) => mt + (1 - (Math.max(Y0, Math.min(Y1, v)) - Y0) / (Y1 - Y0)) * (H - mt - mb);
+  const svg = s("svg", { width: W, height: H, role: "img", "aria-label": "Each launch: dev's first sell relative to its bots, against its result" });
+  const g = s("g", null, svg);
+  s("rect", { x: x(0), y: mt, width: x(X1) - x(0), height: H - mt - mb, fill: css("--wash") }, g);
+  for (const v of [-1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3]) { s("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid") }, g); txt(g, m.l - 6, y(v) + 4, spct(v), { "text-anchor": "end" }); }
+  s("line", { x1: x(0), x2: x(0), y1: mt, y2: H - mb, stroke: css("--axis") }, g);
+  txt(g, x(0) + 6, mt + 12, "after half its bots had sold →", { class: "ink" });
+  txt(g, x(0) - 6, mt + 12, "← before", { "text-anchor": "end", class: "ink" });
+  axisX(g, x, H - mb, [-30, -10, -5, -2, 0, 2, 5, 10, 30], (v) => (v === -30 ? "≤ −30" : v === 30 ? "≥ 30" : v > 0 ? `+${v}` : `${v}`) + (v === 0 ? " s" : ""));
+  const items = [];
+  for (const p of pts) {
+    if (p.rps === null) continue;
+    const r = D.replays[p.i], jx = (hash(r.m) - 0.5) * 0.6, X = x(p.dx + jx), Y = y(p.rps);
+    const c = s("circle", { cx: X, cy: Y, r: 4, fill: css("--dev"), stroke: css("--surface-1"), "stroke-width": 1.5, opacity: 0.8 }, g);
+    if (selected === p.i) { c.setAttribute("r", 6.5); c.setAttribute("opacity", 1); c.setAttribute("stroke", css("--text-primary")); c.setAttribute("stroke-width", 2); }
+    items.push({ px: X, py: Y, el: c, p, r });
+  }
+  host.replaceChildren(svg);
+  nearest(svg, items, 14, (ev, it) => { const { p, r } = it;
+    showTip(ev, [[spct(p.rps), `result per SOL · ${STATUS[r.st]}`], [r.sym ? `$${r.sym}` : short(r.m), `${fmtAmt(r.a)} dev buy · ${ist(r.ct)}`],
+      [null, `dev's first sell ${r.fs} s · its ${p.n} bots: first out ${p.first} s, median ${p.med} s`], [null, "click to replay"]]); },
+    (it) => { openReplay(it.p.i, true); });
+  // The report's three groups, on the filtered launches.
+  const groups = [["before any of its bots sold", 0], ["after the first bot, before the median bot", 1], ["after the median bot", 2]];
+  $("raceTable").replaceChildren(h("table", null, h("tr", null, h("th", null, "dev's first sell"), h("th", { class: "num" }, "launches"), h("th", { class: "num" }, "won"), h("th", { class: "num" }, "result per SOL")),
+    ...groups.map(([lab, z]) => { const ps = pts.filter((p) => p.zone === z), k = ps.filter((p) => p.win).length;
+      const cost = ps.reduce((sum, p) => sum + (D.replays[p.i].cost || 0), 0), res = ps.reduce((sum, p) => sum + (D.replays[p.i].cost ? D.replays[p.i].res : 0), 0);
+      return h("tr", null, h("td", null, lab), h("td", { class: "num" }, ps.length), h("td", { class: "num" }, ps.length ? pct(k / ps.length) : "–"), h("td", { class: "num" }, cost ? spct(res / cost, 1) : "–")); })));
+}
+
+// ---------- replay list ----------
+let order = [], cur = -1;
+const botBuying = (r) => r.tr.reduce((sum, t) => sum + (t[1] >= 0 && t[2] && r.w[t[1]][1] === 2 ? t[3] : 0), 0);
+function renderList() {
+  const sort = $("sort").value;
+  order = D.replays.map((r, i) => i).filter((i) => pass(D.replays[i]));
+  const key = { new: (r) => -r.ct, bots: (r) => -botBuying(r), best: (r) => r.cost ? -(r.res / r.cost) : Infinity, worst: (r) => r.cost ? r.res / r.cost : Infinity }[sort];
+  order.sort((i, j) => key(D.replays[i]) - key(D.replays[j]) || i - j);
+  $("listCount").textContent = `${order.length.toLocaleString()} launches with early trades`;
+  const list = $("list"); list.replaceChildren(...order.slice(0, 400).map((i) => { const r = D.replays[i];
+    const nb = r.w.filter((w) => w[1] === 2).length;
+    const b = h("button", { type: "button", role: "listitem", "data-i": i, "aria-current": i === cur ? "true" : "false" },
+      h("span", { class: "sym" }, r.sym ? `$${r.sym}` : short(r.m)), statusEl(r),
+      h("span", { class: "meta" }, `${fmtAmt(r.a)} · ${nb} bot${nb === 1 ? "" : "s"} · ${ist(r.ct).slice(5)}`));
+    b.addEventListener("click", () => openReplay(i, false)); return b; }));
+  if (order.length > 400) list.append(h("div", { class: "note", style: "padding:8px 10px" }, `First 400 of ${order.length} shown: narrow the filters or use Random.`));
+  if (!order.includes(cur) && order.length) openReplay(order[0], false);
+  if (!order.length) $("rp").replaceChildren(h("div", { class: "empty" }, "No launch matches these filters."));
+}
+$("sort").addEventListener("change", renderList);
+$("rnd").addEventListener("click", () => { if (order.length) openReplay(order[Math.floor(Math.random() * order.length)], false); });
+$("prev").addEventListener("click", () => { const k = order.indexOf(cur); if (order.length) openReplay(order[k <= 0 ? order.length - 1 : k - 1], false); });
+$("next").addEventListener("click", () => { const k = order.indexOf(cur); if (order.length) openReplay(order[(k + 1) % order.length], false); });
+
+// ---------- one replay ----------
+const GROUPS = [["Dev (the deployer's wallets)", "--dev"], ["Linked to the deployer", "--linked"], ["Bots", "--bot"], ["Others", "--other"]];
+const T_MAX = 30;
+let player = null, showAllOthers = false;
+function openReplay(i, scroll) {
+  cur = i; selected = D.race.some((p) => p.i === i) ? i : null;
+  for (const b of $("list").querySelectorAll("button")) b.setAttribute("aria-current", +b.dataset.i === i ? "true" : "false");
+  const btn = $("list").querySelector(`button[data-i="${i}"]`); if (btn) btn.scrollIntoView({ block: "nearest" });
+  renderReplay(); renderRace();
+  if (scroll) $("replay").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderReplay() {
+  if (player) { cancelAnimationFrame(player); player = null; }
+  const r = D.replays[cur], host = $("rp");
+  const lanes = []; // [label, group, walletIdx or -1, botRow or -1, w entry]
+  lanes.push({ g: 0, label: "dev", wallet: D.wallets[r.d] });
+  const byG = [1, 2, 3].map((g) => r.w.map((w, k) => ({ w, k })).filter((o) => o.w[1] === g));
+  const OTHER_CAP = 25;
+  // Header and the zone sentence.
+  const race = D.race.find((p) => p.i === cur);
+  const zoneText = race ? [
+    `The dev's first sell came ${race.zone === 0 ? "before any of its" : race.zone === 1 ? "after the first and before the median of its" : "after the median of its"} ${race.n} settled bots' first sells`,
+    ` (${race.zone === 0 ? "before any bot" : race.zone === 1 ? "between the first and the median bot" : "after the median bot"}: `
+    + `${pct(D.tiles.zones[race.zone][1] / D.tiles.zones[race.zone][0])} of ${D.tiles.zones[race.zone][0]} such launches won).`]
+    : [r.linked ? "Not in the exit race: an early buyer is linked to the deployer (its wallets could be the dev's own)." : STATUS[r.st] !== "win" && STATUS[r.st] !== "loss" ? `Not in the exit race: the launch is not closed (${STATUS[r.st]}).` : "Not in the exit race: fewer than 2 settled bots or no Pump sell by the dev.", ""];
+  const head = h("div", null,
+    h("div", { class: "rp-head" }, h("span", { class: "title" }, r.sym ? `$${r.sym}` : short(r.m)),
+      h("span", null, `${fmtAmt(r.a)} dev buy${isRound(r.a) ? " (round)" : ""}`), h("span", { class: "sub" }, ist(r.ct)), statusEl(r),
+      r.res !== null ? h("span", { class: "sub" }, `${ssol(r.res, 3)} on ${r.cost ? r.cost.toFixed(2) : "–"} SOL spent`) : null),
+    h("div", { class: "zone" }, zoneText[0], zoneText[1]),
+    h("div", { class: "sub" }, "Coin ", h("a", { href: `https://solscan.io/token/${r.m}`, target: "_blank", rel: "noopener" }, short(r.m)),
+      " · deployer ", h("a", { href: `https://solscan.io/account/${D.wallets[r.d]}`, target: "_blank", rel: "noopener" }, short(D.wallets[r.d])),
+      ` · trades recorded for the first ${r.cov} s`));
+  // Lanes: dev, linked, bots, others (others capped unless expanded).
+  for (const [gi, list] of [[1, byG[0]], [2, byG[1]], [3, byG[2]]]) {
+    const shown = gi === 3 && !showAllOthers ? list.slice(0, OTHER_CAP) : list;
+    lanes.push({ header: true, g: gi, n: list.length, hidden: list.length - shown.length });
+    for (const o of shown) lanes.push({ g: gi, k: o.k, w: o.w, wallet: D.wallets[o.w[0]] });
+  }
+  const W = Math.max(520, host.clientWidth || 860), m = { l: 128, r: 70 }, curveH = 110, rowH = 15, hdrH = 22, top = 30;
+  const laneY = []; let yy = top + curveH + 18;
+  for (const L of lanes) { L.y = yy + (L.header ? hdrH - 6 : rowH / 2); yy += L.header ? hdrH : (L.g === 0 ? rowH + 8 : rowH); laneY.push(L); }
+  const H = yy + 30;
+  const x = (v) => m.l + Math.max(0, Math.min(T_MAX, v)) / T_MAX * (W - m.l - m.r);
+  const svg = s("svg", { width: W, height: H, role: "img", "aria-label": "Replay of the launch's first 30 seconds" });
+  const g = s("g", null, svg), defs = s("defs", null, svg);
+  // Beyond the recorded window: only the dev's trades and the bots' sells are known.
+  if (r.cov < T_MAX) { s("rect", { x: x(r.cov), y: top - 6, width: x(T_MAX) - x(r.cov), height: H - top - 24, fill: css("--wash") }, g);
+    txt(g, x(T_MAX) - 4, top + curveH + 12, `after ${r.cov} s: only the dev's trades and bots' sells`, { "text-anchor": "end" }); }
+  for (let v = 0; v <= T_MAX; v += 5) s("line", { x1: x(v), x2: x(v), y1: top, y2: H - 26, stroke: css("--grid") }, g);
+  axisX(g, x, top - 4, [0, 5, 10, 15, 20, 25, 30], (v) => `${v} s`, true);
+  // Curve progress (exact from the trades, inside the window).
+  const maxP = Math.max(0.1, ...r.tr.map((t) => t[4])) * 1.15, yc = (v) => top + 6 + (1 - v / maxP) * (curveH - 6);
+  s("line", { x1: m.l, x2: W - m.r, y1: yc(0), y2: yc(0), stroke: css("--axis") }, g);
+  txt(g, m.l - 8, yc(0) + 4, "0", { "text-anchor": "end" }); txt(g, m.l - 8, yc(maxP / 1.15) + 4, pct(maxP / 1.15, 0), { "text-anchor": "end" });
+  s("line", { x1: m.l, x2: W - m.r, y1: yc(maxP / 1.15), y2: yc(maxP / 1.15), stroke: css("--grid") }, g);
+  txt(g, 0, top + 14, "Curve sold", { class: "ink" }); txt(g, 0, top + 28, "(% of tokens)");
+  const clip = s("clipPath", { id: "clipc" }, defs), clipRect = s("rect", { x: 0, y: 0, width: x(T_MAX), height: H }, clip);
+  let d = `M${x(0)},${yc(0)}`, last = 0;
+  for (const t of r.tr) { if (t[0] > r.cov + 1) break; d += ` H${x(t[0])} V${yc(t[4])}`; last = t[4]; }
+  const endX = x(Math.min(r.cov, T_MAX)); d += ` H${endX}`;
+  s("path", { d: d + ` V${yc(0)} H${x(0)} Z`, fill: css("--text-primary"), opacity: 0.06, "clip-path": "url(#clipc)" }, g);
+  s("path", { d, fill: "none", stroke: css("--text-primary"), "stroke-width": 2, "stroke-linejoin": "round", "clip-path": "url(#clipc)" }, g);
+  const endLabel = txt(g, endX + 6, yc(last) + 4, pct(last, 0), { class: "ink" });
+  // Lane labels and group headers.
+  for (const L of laneY) {
+    if (L.header) { txt(g, 0, L.y, `${GROUPS[L.g][0]} (${L.n})`, { class: "ink", "font-weight": 600 });
+      if (L.hidden > 0 || (L.g === 3 && showAllOthers && L.n > OTHER_CAP)) { const t = txt(g, W - m.r, L.y, L.hidden > 0 ? `+${L.hidden} more: show` : "show fewer", { "text-anchor": "end", class: "ink", style: "cursor:pointer;text-decoration:underline" });
+        t.addEventListener("click", () => { showAllOthers = !showAllOthers; renderReplay(); }); }
+      continue; }
+    txt(g, 10, L.y + 4, L.g === 0 ? "dev" : short(L.wallet));
+  }
+  const color = (gi) => css(GROUPS[gi][1]), rr = (sol) => Math.max(3.5, Math.min(11, 3 + 3.2 * Math.sqrt(sol)));
+  const marks = [], holds = [], items = [];
+  const laneOfK = new Map(laneY.filter((L) => !L.header && L.g > 0).map((L) => [L.k, L]));
+  const devLane = laneY[0];
+  // Bots' holds, exact inside the window (from their trades: a bar while the position is open); after the window, from the bots file: still holding
+  // at the window's end → a fainter bar to its last sell (its first sell after the window is marked; sells in between aren't split out).
+  for (const L of laneY) {
+    if (L.header || L.g !== 2) continue;
+    let open = null;
+    const bar = (from, to, after) => { const a = s("line", { x1: x(from), x2: x(Math.min(to, T_MAX)), y1: L.y, y2: L.y, stroke: color(2), "stroke-width": 2, "stroke-linecap": "round", opacity: after ? 0.3 : 0.55 }, g); holds.push({ el: a, from, to: Math.min(to, T_MAX) }); };
+    for (const t of r.tr) if (t[1] === L.k) { if (t[2] && open === null) open = t[0]; if (t[5] && open !== null) { bar(open, t[0], false); open = null; } }
+    if (open !== null) { bar(open, r.cov, false); const ls = L.w[5]; if (ls !== null && ls > r.cov) { bar(r.cov, ls, true); if (ls > T_MAX) txt(g, W - m.r + 6, L.y + 4, `out ${ls} s`); } }
+  }
+  const addMark = (L, tx, buy, sol, extra) => {
+    if (tx > T_MAX) return;
+    const X = x(tx), Y = L.y, c = color(L.g); let el;
+    if (buy) el = s("circle", { cx: X, cy: Y, r: rr(sol), fill: c, stroke: css("--surface-1"), "stroke-width": 1.5 }, g);
+    else { const k = Math.max(4.5, rr(sol)); el = s("path", { d: `M${X - k},${Y - k * 0.8} H${X + k} L${X},${Y + k * 0.9} Z`, fill: c, stroke: css("--surface-1"), "stroke-width": 1.5, "stroke-linejoin": "round" }, g); }
+    marks.push({ el, t: tx }); items.push({ px: X, py: Y, el, L, tx, buy, sol, extra });
+  };
+  // Bots' sells that happened after the recorded window (from the bots file): their first sell as a mark.
+  for (const L of laneY) if (!L.header && L.g === 2 && L.w[4] !== null && L.w[4] > r.cov && L.w[4] <= T_MAX) addMark(L, L.w[4], false, 0, "first sell (bots file; amount not split per sell)");
+  for (const t of r.tr) { if (t[1] < 0) continue; const L = laneOfK.get(t[1]); if (L) addMark(L, t[0], t[2], t[3]); }
+  for (const t of r.dv) addMark(devLane, t[0], t[1], t[2]);
+  const later = r.dv.filter((t) => t[0] > T_MAX);
+  if (later.length) txt(g, W - m.r + 6, devLane.y + 4, `+${later.length} later`);
+  // Vertical rules: the dev's first sell and the bots' median first sell.
+  const devSell = r.dv.find((t) => !t[1]);
+  const botFs = r.w.filter((w) => w[1] === 2 && w[4] !== null).map((w) => w[4]);
+  const rules = [];
+  if (devSell && devSell[0] <= T_MAX) rules.push([devSell[0], "--dev", `dev's first sell ${Math.floor(devSell[0])} s`]);
+  if (botFs.length >= 2 && med(botFs) <= T_MAX) rules.push([med(botFs), "--bot", `half its bots out ${med(botFs)} s`]);
+  else if (botFs.length >= 2) txt(g, W - m.r + 6, H - 12, `half its bots out ${med(botFs)} s →`, { class: "ink", "text-anchor": "end" });
+  rules.sort((p, q) => p[0] - q[0]).forEach(([v, c, lab], k) => {
+    s("line", { x1: x(v), x2: x(v), y1: top + curveH + 18, y2: H - 26, stroke: css(c), "stroke-width": 1.5 }, g);
+    txt(g, x(v) + (k === 0 && rules.length === 2 && Math.abs(x(rules[1][0]) - x(v)) < 150 ? -4 : 4), H - 12, lab,
+      { class: "ink", "text-anchor": k === 0 && rules.length === 2 && Math.abs(x(rules[1][0]) - x(v)) < 150 ? "end" : "start" });
+  });
+  // Playback cursor.
+  const cursor = s("line", { x1: x(T_MAX), x2: x(T_MAX), y1: top - 2, y2: H - 26, stroke: css("--text-primary"), "stroke-width": 1, opacity: 0 }, g);
+  function setT(tc) {
+    for (const mk of marks) mk.el.style.opacity = mk.t <= tc + 1e-9 ? 1 : 0.08;
+    for (const hd of holds) { const end = Math.max(hd.from, Math.min(hd.to, tc)); hd.el.setAttribute("x2", x(end)); hd.el.style.opacity = tc >= hd.from ? 1 : 0; }
+    clipRect.setAttribute("width", x(Math.min(T_MAX, tc))); endLabel.style.opacity = tc >= Math.min(r.cov, T_MAX) ? 1 : 0;
+    cursor.setAttribute("x1", x(tc)); cursor.setAttribute("x2", x(tc)); cursor.setAttribute("opacity", tc < T_MAX ? 0.6 : 0);
+    slider.value = tc; clock.textContent = `t = ${tc.toFixed(1)} s`;
+  }
+  const play = h("button", { class: "btn", type: "button" }, "▶ Play"), slider = h("input", { type: "range", min: 0, max: T_MAX, step: 0.1, value: T_MAX, "aria-label": "Time after the create" }), clock = h("span", { class: "clock" }, "");
+  play.addEventListener("click", () => {
+    if (player) { cancelAnimationFrame(player); player = null; play.textContent = "▶ Play"; return; }
+    let t0 = null, from = +slider.value >= T_MAX ? 0 : +slider.value; play.textContent = "❚❚ Pause";
+    const step = (now) => { if (t0 === null) t0 = now; const tc = Math.min(T_MAX, from + (now - t0) / 1000 * 3); setT(tc);
+      if (tc < T_MAX) player = requestAnimationFrame(step); else { player = null; play.textContent = "▶ Play"; } };
+    player = requestAnimationFrame(step);
+  });
+  slider.addEventListener("input", () => { if (player) { cancelAnimationFrame(player); player = null; play.textContent = "▶ Play"; } setT(+slider.value); });
+  const legend = h("div", { class: "legend" }, ...[[0, "dev"], [2, "bots"], [1, "linked to the deployer"], [3, "others"]].map(([gi, l]) => h("span", null, h("i", { style: `background:var(${GROUPS[gi][1]})` }), l)),
+    h("span", null, "● buy (size = SOL) · ▼ sell · bar = a bot holding (fainter after the window: until its last sell)"));
+  const tableBtn = h("details", null, h("summary", null, "Trades table"), tradesTable(r));
+  host.replaceChildren(head, h("div", { class: "player" }, play, slider, clock), svg, legend, tableBtn);
+  setT(T_MAX);
+  nearest(svg, items, 12, (ev, it) => {
+    const L = it.L, w = L.w, lab = L.g === 0 ? "dev wallet" : (w[2] >= 0 ? D.labels[w[2]] : "–");
+    const lines = [[it.extra ? "sell" : `${it.buy ? "buy" : "sell"} ${it.sol.toFixed(3)} SOL`, `at ${it.tx.toFixed(1)} s`],
+      [GROUPS[L.g][0].replace(" (the deployer's wallets)", ""), L.g === 0 ? short(D.wallets[r.d]) : short(L.wallet)]];
+    if (it.extra) lines.push([null, it.extra]);
+    if (L.g !== 0) lines.push([null, `label: ${lab}`]);
+    if (L.g === 2 && w[3] >= 0) { const b = D.bots[w[3]];
+      if (w[6] !== null) lines.push([null, `this coin: ${ssol(w[6], 3)} on ${w[7] !== null ? w[7].toFixed(2) : "–"} SOL in, first sell ${w[4]} s`]);
+      else lines.push([null, "this coin: trades not settled"]);
+      lines.push([null, `overall: ${b.coins} coins, ${b.settled ? pct(b.wins / b.settled, 0) : "–"} won, ${ssol(b.net)} net`]); }
+    showTip(ev, lines);
+  });
+}
+function tradesTable(r) {
+  const rows = [...r.dv.map((t) => ({ t: t[0], who: "dev", lab: "dev wallet", buy: t[1], sol: t[2] })),
+    ...r.tr.filter((t) => t[1] >= 0).map((t) => { const w = r.w[t[1]]; return { t: t[0], who: short(D.wallets[w[0]]), lab: GROUPS[w[1]][0], buy: t[2], sol: t[3] }; })].sort((a, b) => a.t - b.t);
+  return h("table", { style: "margin-top:8px" }, h("tr", null, ...["s", "wallet", "group", "trade", "SOL"].map((x) => h("th", { class: x === "s" || x === "SOL" ? "num" : "" }, x))),
+    ...rows.slice(0, 600).map((x) => h("tr", null, h("td", { class: "num" }, x.t.toFixed(1)), h("td", null, x.who), h("td", null, x.lab), h("td", null, x.buy ? "buy" : "sell"), h("td", { class: "num" }, x.sol.toFixed(3)))));
+}
+
+// ---------- theme ----------
+{
+  const modes = ["auto", "light", "dark"]; let k = 0; const b = $("theme");
+  b.addEventListener("click", () => { k = (k + 1) % 3; if (modes[k] === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", modes[k]);
+    b.textContent = `Theme: ${modes[k]}`; renderAll(); });
+}
+function renderAll() { renderDaily(); renderRace(); if (cur >= 0) renderReplay(); }
+let rt = null; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderAll, 150); });
+renderDaily(); renderList(); renderRace();
+</script>
+</body>
+</html>

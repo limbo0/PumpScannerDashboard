@@ -1,0 +1,26 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+**What it is:** a static page (`npm run build` → `dist/index.html`) to see pump-research's on-chain data: launch replays, the exit race, the
+round-amount edge by day. The research itself (collector, ledger, reports, findings) lives in pump-research; this repo only displays it.
+
+## Layout
+- `vendor/pump-research`: git submodule, pinned. Import its functions (`../vendor/pump-research/src/…`); never copy or re-implement them, so the page
+  and pump-research's reports can't disagree. Bump it with `git submodule update --remote vendor/pump-research`, run `npm run check`, commit the gitlink.
+- `src/bots-shared.ts`: the bot definition and the exit-race population, mirrored from pump-research's `bots.ts` (computed inline there). `npm run check`
+  rebuilds pump-research's bots report on the same data and fails on any difference. When pump-research exports these, import them and delete this file.
+- `src/build.ts`: reads `./data`, computes the page data, embeds it into `src/page.html` (plain HTML/SVG/JS, no framework, no runtime dependencies).
+- `src/fetch-data.ts`: copies pump-research's `data` branch (public) into `./data` with pump-research's own copier.
+
+## Stack
+Node 24 + TypeScript via `tsx`, CommonJS (no `"type": "module"`: pump-sdk's ESM build crashes on anchor's BN export). Dependencies and the lockfile
+match pump-research's (its modules need them); keep them in step with the pinned submodule. After a dependency change, test `npm ci` with the newest npm 11.
+
+## Rules
+- Facts only: outcomes from the ledger (`summarize`), labels from `labelBuyers`; nothing simulated or estimated on the page. Label anything else as such.
+- Never sign or send transactions; no keypairs, no RPC keys (this repo needs no RPC at all).
+- `data/` and `dist/` are gitignored: they hold full wallet addresses. Never commit them, and don't publish the page without the owner's decision.
+- Times people read are IST (UTC+05:30), via pump-research's `src/time.ts`.
+- Text from the data (coin symbols, names) is untrusted: the page inserts it with `textContent`, and `build.ts` escapes `<` in the embedded JSON.
+- Before committing: `npm run fetch-data` (if `./data` is stale) and `npm run check`.

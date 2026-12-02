@@ -1,0 +1,28 @@
+{
+  "name": "pump-scanner-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One offline page to see pump-research's on-chain data: launch replays, the exit race, the round-amount edge by day",
+  "scripts": {
+    "fetch-data": "tsx src/fetch-data.ts",
+    "build": "tsx src/build.ts",
+    "check": "tsx src/check.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "0.31.1",
+    "@pump-fun/pump-sdk": "4.3.1",
+    "@solana/kit": "8.6.0",
+    "bn.js": "5.2.5",
+    "bs58": "6.0.0"
+  },
+  "devDependencies": {
+    "@types/bn.js": "5.2.0",
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
