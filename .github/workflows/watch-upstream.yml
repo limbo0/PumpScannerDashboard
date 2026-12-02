@@ -1,0 +1,52 @@
+name: watch-upstream
+
+# Watches pump-research's `data` branch, where every collector, ledger, early-buyers and bots run commits its files (the page's numbers come
+# only from there), and starts the `pages` workflow as soon as that branch has a commit the live page wasn't built from (the site's
+# version.json says which one it was). GitHub runs schedules at most every 5 minutes and often a few minutes late, so the page follows a new
+# data commit within about 5–15 minutes. Read-only on pump-research; no secrets.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write   # start the pages workflow and see its recent runs
+  pages: read      # the live site's address
+  contents: read
+
+concurrency:
+  group: watch-upstream
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/limbo0/pump-research.git
+    steps:
+      - name: Compare pump-research's data branch with the live page
+        run: |
+          set -euo pipefail
+          upstream=$(git ls-remote "$UPSTREAM" refs/heads/data | cut -f1)
+          if [ -z "$upstream" ]; then echo "::error::could not read the data branch of $UPSTREAM"; exit 1; fi
+          if ! site=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2>/dev/null); then
+            echo "::warning::GitHub Pages is not enabled (Settings → Pages → Source: GitHub Actions): nothing to update"; exit 0
+          fi
+          # A query string makes the CDN fetch a fresh copy (Pages caches files for up to 10 minutes).
+          live=$(curl -fsSL "${site%/}/version.json?t=$(date +%s)" 2>/dev/null | jq -r '.data.sha // empty' 2>/dev/null || true)
+          echo "pump-research data: ${upstream:0:7}; live page built from: ${live:0:7}"
+          if [ "$upstream" = "$live" ]; then echo "The page is up to date."; exit 0; fi
+
+          runs=$(gh run list -R "$GITHUB_REPOSITORY" --workflow pages.yml --limit 20 --json status,conclusion,createdAt)
+          if [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" != "0" ]; then
+            echo "A pages run is already queued or running; the page is rechecked after it."; exit 0
+          fi
+          # If the last rebuild failed, retry at most once an hour instead of every 5 minutes.
+          read -r conclusion created < <(jq -r '[.[] | select(.status == "completed")][0] // {} | "\(.conclusion // "none") \(.createdAt // "")"' <<<"$runs")
+          if [ "$conclusion" = "failure" ] && [ -n "$created" ] && [ $(( $(date +%s) - $(date -d "$created" +%s) )) -lt 3600 ]; then
+            echo "::warning::The last pages run failed less than an hour ago (see Actions → pages); retrying after an hour."; exit 0
+          fi
+          gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
+          echo "::notice::New pump-research data (${upstream:0:7}): started the pages workflow to rebuild the page."

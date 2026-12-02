@@ -6,9 +6,17 @@ Pump.fun launch, when the dev sold against the bots, and whether the round-amoun
 
 ## Live page
 
-**https://limbo0.github.io/PumpScannerDashboard/** (phone and laptop). The `pages` workflow rebuilds it from pump-research's newest data every
-3 hours, on every push to `main`, and on demand (Actions → pages → Run workflow). It is published only when `npm run check` passes.
-The page is public, like pump-research's data it is built from; it asks search engines not to index it (`noindex`).
+**https://limbo0.github.io/PumpScannerDashboard/** (phone and laptop). The top line says which pump-research data commit it shows.
+
+It follows pump-research by itself:
+- `watch-upstream` runs every 5 minutes (GitHub's shortest schedule; runs often start a few minutes late). It compares pump-research's `data`
+  branch, where every collector, ledger, early-buyers and bots run commits, with the commit the live page was built from (`version.json` on
+  the site), and starts `pages` when they differ. So a new data commit reaches the page within about 5–15 minutes.
+- `pages` fetches the newest data, runs `npm run check`, builds and deploys. It runs when `watch-upstream` starts it, on every push to `main`,
+  and by hand (Actions → pages → Run workflow). It deploys only when the check passes; after a failed run, the watcher retries hourly.
+
+Commits to pump-research's `main` (code, reports) don't change the page's data; the page's code follows pump-research only when the submodule is
+bumped (below). The page is public, like pump-research's data it is built from; it asks search engines not to index it (`noindex`).
 
 ## Use locally
 

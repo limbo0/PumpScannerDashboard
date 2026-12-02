@@ -11,7 +11,8 @@ round-amount edge by day. The research itself (collector, ledger, reports, findi
 - `src/bots-shared.ts`: the bot definition and the exit-race population, mirrored from pump-research's `bots.ts` (computed inline there). `npm run check`
   rebuilds pump-research's bots report on the same data and fails on any difference. When pump-research exports these, import them and delete this file.
 - `src/build.ts`: reads `./data`, computes the page data, embeds it into `src/page.html` (plain HTML/SVG/JS, no framework, no runtime dependencies).
-- `src/fetch-data.ts`: copies pump-research's `data` branch (public) into `./data` with pump-research's own copier.
+- `src/fetch-data.ts`: copies pump-research's `data` branch (public) into `./data` with pump-research's own copier, and records the commit in
+  `data/source.json`; `build.ts` shows it on the page and writes `dist/version.json` (what the live page was built from).
 
 ## Stack
 Node 24 + TypeScript via `tsx`, CommonJS (no `"type": "module"`: pump-sdk's ESM build crashes on anchor's BN export). Dependencies and the lockfile
@@ -21,7 +22,8 @@ match pump-research's (its modules need them); keep them in step with the pinned
 - Facts only: outcomes from the ledger (`summarize`), labels from `labelBuyers`; nothing simulated or estimated on the page. Label anything else as such.
 - Never sign or send transactions; no keypairs, no RPC keys (this repo needs no RPC at all).
 - `data/` and `dist/` are gitignored: they hold full wallet addresses. Never commit them. The owner chose to publish the page on GitHub Pages
-  (2026-12-02): `.github/workflows/pages.yml` rebuilds it every 3 hours and on push, and deploys only when `npm run check` passes. Check the page at
+  (2026-12-02): `.github/workflows/pages.yml` builds and deploys it (on push, by hand, or started by `watch-upstream.yml`, which checks every 5
+  minutes whether pump-research's `data` branch has a commit the live `version.json` doesn't name), only when `npm run check` passes. Check the page at
   phone width (390 px) after layout changes: it must not scroll sideways, and taps must show what hovers show.
 - Times people read are IST (UTC+05:30), via pump-research's `src/time.ts`.
 - Text from the data (coin symbols, names) is untrusted: the page inserts it with `textContent`, and `build.ts` escapes `<` in the embedded JSON.

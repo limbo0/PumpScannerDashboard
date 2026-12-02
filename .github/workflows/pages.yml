@@ -4,12 +4,10 @@ name: pages
 # https://limbo0.github.io/PumpScannerDashboard/
 # Read-only: no secrets and no RPC; the data comes from pump-research's public `data` branch.
 # The page is published only if `npm run check` passes (its numbers match pump-research's own bots report).
+# Runs on push to main, by hand, and when watch-upstream.yml sees a new commit on pump-research's data branch (it starts this workflow).
 on:
   push:
     branches: [main]
-  schedule:
-    # Every 3 hours (UTC): pump-research's data branch changes after each collector run and the daily ledger check.
-    - cron: "41 */3 * * *"
   workflow_dispatch:
 
 permissions:

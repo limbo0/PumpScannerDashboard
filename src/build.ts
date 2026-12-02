@@ -7,6 +7,7 @@
 // (checked against pump-research's bots report by `npm run check`). Nothing simulated or estimated.
 // Writes one self-contained HTML file (data embedded, no network needed to open it) to dist/ (gitignored: it holds full addresses and is rebuilt
 // from the data at any time).
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -147,9 +148,13 @@ const botRet = (round: boolean) => {
   const ps = games.filter((g) => g.c.devSol0 > 2 && g.c.devSol0 <= 5 && isRound(g.c.devSol0) === round).flatMap((g) => g.ps);
   return [ps.length, SOL(ps.reduce((s, p) => s + p.outcome!.net, 0)), SOL(ps.reduce((s, p) => s + (p.outcome!.solIn ?? 0), 0))];
 };
+// The pump-research data commit (written by fetch-data) and the pinned pump-research code commit (the submodule).
+const sourcePath = join(DATA, "source.json");
+const source = existsSync(sourcePath) ? JSON.parse(readFileSync(sourcePath, "utf8")) as { sha: string; commitTime: number } : null;
+const codeSha = (() => { try { return execFileSync("git", ["-C", join(__dirname, "../vendor/pump-research"), "rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { return null; } })();
 const newest = Math.max(...[...ledger.values()].map((c) => c.checkedAt), ...[...early.values()].map((c) => c.checkedAt));
 const payload = {
-  builtAt: istTime(), dataAt: istTime(newest),
+  builtAt: istTime(), dataAt: istTime(newest), dataSha: source?.sha ?? null, dataCommitAt: source ? istTime(source.commitTime) : null,
   counts: { runs: runs.length, recorded: records.size, ledgerFiles: ledgerFiles.length, launches: launches.length, closedPlain: closedPlain.length,
     early: early.size, bots: bots.size, pairs: pairs.size, settled: [...pairs.values()].filter(settledPair).length },
   tiles: { round: wr(P.filter((l) => isRound(devSol(l.mint)))), other: wr(P.filter((l) => !isRound(devSol(l.mint)))), zones: [0, 1, 2].map(zoneN),
@@ -163,5 +168,8 @@ const template = readFileSync(join(__dirname, "page.html"), "utf8");
 const json = JSON.stringify(payload).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, template.replace("/*__DATA__*/null", () => json));
+// version.json: what this page was built from (read by .github/workflows/watch-upstream.yml to decide whether to rebuild).
+writeFileSync(join(dirname(OUT), "version.json"), JSON.stringify({ data: source ? { sha: source.sha, commitTime: source.commitTime } : null,
+  code: codeSha, builtAt: new Date().toISOString() }, null, 1) + "\n");
 console.log(`${replays.length} launch replays, ${race.length} launches in the exit race, ${daily.length} days, ${bots.size} bots`
   + ` (${(json.length / 1e6).toFixed(1)} MB of data) → ${OUT}`);

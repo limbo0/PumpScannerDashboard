@@ -229,7 +229,7 @@ function nearest(svg, items, radius, onHover, onClick) {
 function axisX(g, x, y0, ticks, fmt, top) { for (const v of ticks) { const X = x(v); s("line", { x1: X, x2: X, y1: y0, y2: y0 + (top ? -4 : 4), stroke: css("--axis") }, g); txt(g, X, y0 + (top ? -8 : 16), fmt(v), { "text-anchor": "middle" }); } }
 
 // ---------- header, tiles, status ----------
-$("asof").textContent = `On-chain facts · data as of ${D.dataAt} · built ${D.builtAt} · ${D.counts.runs} runs, ${D.counts.launches.toLocaleString()} ledger launches, `
+$("asof").textContent = `On-chain facts · data as of ${D.dataAt}${D.dataSha ? ` (pump-research data@${D.dataSha.slice(0, 7)}, committed ${D.dataCommitAt})` : ""} · built ${D.builtAt} · ${D.counts.runs} runs, ${D.counts.launches.toLocaleString()} ledger launches, `
   + `${D.counts.early.toLocaleString()} with early trades, ${D.counts.bots.toLocaleString()} bots`;
 {
   const T = D.tiles, rate = ([n, k]) => n ? k / n : NaN, z = T.zones;
