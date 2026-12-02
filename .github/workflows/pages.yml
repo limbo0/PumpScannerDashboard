@@ -1,0 +1,63 @@
+name: pages
+
+# Rebuilds the dashboard from pump-research's newest data and publishes it on GitHub Pages:
+# https://limbo0.github.io/PumpScannerDashboard/
+# Read-only: no secrets and no RPC; the data comes from pump-research's public `data` branch.
+# The page is published only if `npm run check` passes (its numbers match pump-research's own bots report).
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Every 3 hours (UTC): pump-research's data branch changes after each collector run and the daily ledger check.
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Fetch pump-research's data
+        run: npm run fetch-data
+
+      - name: Check (types, and the page against pump-research's bots report)
+        run: npm run check
+
+      - name: Build the page
+        run: npm run build
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

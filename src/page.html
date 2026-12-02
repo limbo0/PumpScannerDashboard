@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Pump scanner · launch replay</title>
 <!-- Template for `npm run build` (src/build.ts fills in the data). Facts only: pump-research's ledger, early-buyer and bots files. -->
 <style>
@@ -43,7 +44,7 @@ button, select, input { font: inherit; color: inherit; }
 .btn { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .btn:hover { background: var(--wash); }
 .btn[aria-pressed="true"] { border-color: var(--text-primary); font-weight: 600; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 4px; }
 .tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 12px 14px; }
 .tile .label { color: var(--text-secondary); font-size: 12.5px; }
 .tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; }
@@ -52,7 +53,7 @@ button, select, input { font: inherit; color: inherit; }
 .filters .group { display: flex; gap: 4px; align-items: center; }
 .filters .group > span { color: var(--text-secondary); font-size: 12.5px; margin-right: 4px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .row2 { grid-template-columns: minmax(0, 1fr); } }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin: 6px 0; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .legend i.line { width: 14px; height: 2px; border-radius: 1px; vertical-align: 3px; }
@@ -63,9 +64,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 svg text { fill: var(--text-secondary); font-size: 11.5px; }
 svg .ink { fill: var(--text-primary); }
 .race-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
-@media (max-width: 1000px) { .race-wrap { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .race-wrap { grid-template-columns: minmax(0, 1fr); } }
 .replay-wrap { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
-@media (max-width: 900px) { .replay-wrap { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .replay-wrap { grid-template-columns: minmax(0, 1fr); } .list { max-height: 280px; } }
 .list-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 .list { max-height: 640px; overflow-y: auto; border: 1px solid var(--ring); border-radius: 10px; }
 .list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--grid); padding: 7px 10px; cursor: pointer; }
@@ -82,6 +83,9 @@ svg .ink { fill: var(--text-primary); }
 .player input[type=range] { flex: 1; }
 .player .clock { font-variant-numeric: tabular-nums; min-width: 64px; color: var(--text-secondary); }
 a { color: inherit; text-decoration-color: var(--axis); }
+#rp, #raceChart, #raceBins, #dailyWin, #dailyBots, #raceTable, #dailyTable, #statusBody { overflow-x: auto; }
+@media (max-width: 700px) { .filters { position: static; gap: 8px 14px; } }
+@media (max-width: 600px) { .wrap { padding: 14px 10px 48px; } .card { padding: 12px; } .tile .value { font-size: 22px; } header { flex-wrap: wrap; } }
 #tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--ring);
   border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); max-width: 320px; display: none; }
 #tip .v { font-weight: 600; font-size: 13.5px; }
@@ -218,7 +222,8 @@ function nearest(svg, items, radius, onHover, onClick) {
     for (const it of items) { const d = (it.px - px) ** 2 + (it.py - py) ** 2; if (d < bd) { bd = d; best = it; } } return best; };
   svg.addEventListener("pointermove", (ev) => { const it = find(ev); if (it !== cur) { if (cur && cur.el) cur.el.removeAttribute("data-hover"); cur = it; if (it && it.el) it.el.setAttribute("data-hover", "1"); }
     if (it) { onHover(ev, it); svg.style.cursor = onClick ? "pointer" : "default"; } else { hideTip(); svg.style.cursor = "default"; } });
-  svg.addEventListener("pointerleave", () => { if (cur && cur.el) cur.el.removeAttribute("data-hover"); cur = null; hideTip(); });
+  svg.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "mouse") return; if (cur && cur.el) cur.el.removeAttribute("data-hover"); cur = null; hideTip(); });
+  svg.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "mouse") return; const it = find(ev); if (it) onHover(ev, it); else hideTip(); });
   if (onClick) svg.addEventListener("click", (ev) => { const it = find(ev); if (it) onClick(it); });
 }
 function axisX(g, x, y0, ticks, fmt, top) { for (const v of ticks) { const X = x(v); s("line", { x1: X, x2: X, y1: y0, y2: y0 + (top ? -4 : 4), stroke: css("--axis") }, g); txt(g, X, y0 + (top ? -8 : 16), fmt(v), { "text-anchor": "middle" }); } }
@@ -250,7 +255,7 @@ $("asof").textContent = `On-chain facts · data as of ${D.dataAt} · built ${D.b
 
 // ---------- the round-amount edge by day ----------
 function drawDaily(host, rows, opts) {
-  const W = Math.max(320, host.clientWidth || 520), H = 220, m = { l: 44, r: 96, t: 14, b: 28 };
+  const W = Math.max(260, host.clientWidth || 520), H = 220, m = { l: 44, r: 96, t: 14, b: 28 };
   const svg = s("svg", { width: W, height: H, role: "img", "aria-label": opts.label });
   const n = rows.length, x = (i) => m.l + (n === 1 ? (W - m.l - m.r) / 2 : i * (W - m.l - m.r) / (n - 1));
   const [lo, hi] = opts.domain, y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
@@ -314,7 +319,7 @@ function renderRace() {
     + `${D.tiles.raceNoSell} more had no Pump sell by the dev). Across: the dev's first sell minus its bots' median first sell, in whole seconds `
     + `(axis stretched near 0; dots spread ±0.3 s so they don't stack; beyond ±30 s pinned to the edge); left of 0 = the dev sold before half its bots had. Up: the dev's result per SOL spent; above 0 = a win (above +300% pinned to the top).`;
   // Bins strip: win rate per band of seconds, with its count.
-  const host = $("raceChart"), W = Math.max(360, host.clientWidth || 800), m = { l: 52, r: 16 };
+  const host = $("raceChart"), W = Math.max(280, host.clientWidth || 800), narrow = W < 600, m = { l: narrow ? 48 : 52, r: 16 };
   // Stretched near 0 (signed log scale: most launches sit within ±10 s of their median bot); ticks carry the seconds.
   const X0 = -30, X1 = 30, f = (v) => Math.sign(v) * Math.log1p(Math.abs(v) / 2), F0 = f(X0), F1 = f(X1);
   const x = (v) => m.l + (f(Math.max(X0, Math.min(X1, v))) - F0) / (F1 - F0) * (W - m.l - m.r);
@@ -328,11 +333,11 @@ function renderRace() {
     for (const { b, ps } of bins) {
       const cx = (x(Math.max(X0, b[0])) + x(Math.min(X1, b[1]))) / 2, n = ps.length, k = ps.filter((p) => p.win).length;
       if (!n) { txt(g, cx, yb(0) + 14, "–", { "text-anchor": "middle" }); continue; }
-      const v = k / n, top = yb(v), bw = 22;
+      const v = k / n, top = yb(v), bw = narrow ? 16 : 22;
       const path = `M${cx - bw / 2},${yb(0)} V${top + 4} Q${cx - bw / 2},${top} ${cx - bw / 2 + 4},${top} H${cx + bw / 2 - 4} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + 4} V${yb(0)} Z`;
       const el = s("path", { d: path, fill: css("--dev"), opacity: n < 20 ? 0.45 : 1 }, g);
-      txt(g, cx, top - 5, `${pct(v, 0)}`, { "text-anchor": "middle", class: "ink" });
-      txt(g, cx, yb(0) + 13, `n ${n}`, { "text-anchor": "middle" });
+      txt(g, cx, top - 5, `${pct(v, 0)}`, { "text-anchor": "middle", class: "ink", "font-size": narrow ? 10 : 11.5 });
+      txt(g, cx, yb(0) + 13, narrow ? `${n}` : `n ${n}`, { "text-anchor": "middle", "font-size": narrow ? 10 : 11.5 });
       items.push({ px: cx, py: (top + yb(0)) / 2, el, b, n, k });
     }
     $("raceBins").replaceChildren(h("div", { class: "sub" }, "Real devs' win rate by when they first sold (seconds from their median bot's first sell; faded: fewer than 20 launches)"), svg);
@@ -347,7 +352,7 @@ function renderRace() {
   s("line", { x1: x(0), x2: x(0), y1: mt, y2: H - mb, stroke: css("--axis") }, g);
   txt(g, x(0) + 6, mt + 12, "after half its bots had sold →", { class: "ink" });
   txt(g, x(0) - 6, mt + 12, "← before", { "text-anchor": "end", class: "ink" });
-  axisX(g, x, H - mb, [-30, -10, -5, -2, 0, 2, 5, 10, 30], (v) => (v === -30 ? "≤ −30" : v === 30 ? "≥ 30" : v > 0 ? `+${v}` : `${v}`) + (v === 0 ? " s" : ""));
+  axisX(g, x, H - mb, narrow ? [-30, -10, -2, 0, 2, 10, 30] : [-30, -10, -5, -2, 0, 2, 5, 10, 30], (v) => (v === -30 ? "≤ −30" : v === 30 ? "≥ 30" : v > 0 ? `+${v}` : `${v}`) + (v === 0 ? " s" : ""));
   const items = [];
   for (const p of pts) {
     if (p.rps === null) continue;
@@ -359,7 +364,7 @@ function renderRace() {
   host.replaceChildren(svg);
   nearest(svg, items, 14, (ev, it) => { const { p, r } = it;
     showTip(ev, [[spct(p.rps), `result per SOL · ${STATUS[r.st]}`], [r.sym ? `$${r.sym}` : short(r.m), `${fmtAmt(r.a)} dev buy · ${ist(r.ct)}`],
-      [null, `dev's first sell ${r.fs} s · its ${p.n} bots: first out ${p.first} s, median ${p.med} s`], [null, "click to replay"]]); },
+      [null, `dev's first sell ${r.fs} s · its ${p.n} bots: first out ${p.first} s, median ${p.med} s`], [null, "click or tap to replay"]]); },
     (it) => { openReplay(it.p.i, true); });
   // The report's three groups, on the filtered launches.
   const groups = [["before any of its bots sold", 0], ["after the first bot, before the median bot", 1], ["after the median bot", 2]];
@@ -432,7 +437,7 @@ function renderReplay() {
     lanes.push({ header: true, g: gi, n: list.length, hidden: list.length - shown.length });
     for (const o of shown) lanes.push({ g: gi, k: o.k, w: o.w, wallet: D.wallets[o.w[0]] });
   }
-  const W = Math.max(520, host.clientWidth || 860), m = { l: 128, r: 70 }, curveH = 110, rowH = 15, hdrH = 22, top = 30;
+  const W = Math.max(320, host.clientWidth || 860), narrow = W < 600, m = narrow ? { l: 80, r: 38 } : { l: 128, r: 70 }, curveH = 110, rowH = 15, hdrH = 22, top = 30;
   const laneY = []; let yy = top + curveH + 18;
   for (const L of lanes) { L.y = yy + (L.header ? hdrH - 6 : rowH / 2); yy += L.header ? hdrH : (L.g === 0 ? rowH + 8 : rowH); laneY.push(L); }
   const H = yy + 30;
@@ -441,7 +446,7 @@ function renderReplay() {
   const g = s("g", null, svg), defs = s("defs", null, svg);
   // Beyond the recorded window: only the dev's trades and the bots' sells are known.
   if (r.cov < T_MAX) { s("rect", { x: x(r.cov), y: top - 6, width: x(T_MAX) - x(r.cov), height: H - top - 24, fill: css("--wash") }, g);
-    txt(g, x(T_MAX) - 4, top + curveH + 12, `after ${r.cov} s: only the dev's trades and bots' sells`, { "text-anchor": "end" }); }
+    txt(g, x(T_MAX) - 4, top + curveH + 12, narrow ? `after ${r.cov} s: dev and bots' sells only` : `after ${r.cov} s: only the dev's trades and bots' sells`, { "text-anchor": "end" }); }
   for (let v = 0; v <= T_MAX; v += 5) s("line", { x1: x(v), x2: x(v), y1: top, y2: H - 26, stroke: css("--grid") }, g);
   axisX(g, x, top - 4, [0, 5, 10, 15, 20, 25, 30], (v) => `${v} s`, true);
   // Curve progress (exact from the trades, inside the window).
@@ -449,7 +454,7 @@ function renderReplay() {
   s("line", { x1: m.l, x2: W - m.r, y1: yc(0), y2: yc(0), stroke: css("--axis") }, g);
   txt(g, m.l - 8, yc(0) + 4, "0", { "text-anchor": "end" }); txt(g, m.l - 8, yc(maxP / 1.15) + 4, pct(maxP / 1.15, 0), { "text-anchor": "end" });
   s("line", { x1: m.l, x2: W - m.r, y1: yc(maxP / 1.15), y2: yc(maxP / 1.15), stroke: css("--grid") }, g);
-  txt(g, 0, top + 14, "Curve sold", { class: "ink" }); txt(g, 0, top + 28, "(% of tokens)");
+  txt(g, 0, top + curveH / 2 - 2, narrow ? "Curve" : "Curve sold", { class: "ink" }); txt(g, 0, top + curveH / 2 + 12, narrow ? "sold" : "(% of tokens)");
   const clip = s("clipPath", { id: "clipc" }, defs), clipRect = s("rect", { x: 0, y: 0, width: x(T_MAX), height: H }, clip);
   let d = `M${x(0)},${yc(0)}`, last = 0;
   for (const t of r.tr) { if (t[0] > r.cov + 1) break; d += ` H${x(t[0])} V${yc(t[4])}`; last = t[4]; }
@@ -463,7 +468,7 @@ function renderReplay() {
       if (L.hidden > 0 || (L.g === 3 && showAllOthers && L.n > OTHER_CAP)) { const t = txt(g, W - m.r, L.y, L.hidden > 0 ? `+${L.hidden} more: show` : "show fewer", { "text-anchor": "end", class: "ink", style: "cursor:pointer;text-decoration:underline" });
         t.addEventListener("click", () => { showAllOthers = !showAllOthers; renderReplay(); }); }
       continue; }
-    txt(g, 10, L.y + 4, L.g === 0 ? "dev" : short(L.wallet));
+    txt(g, narrow ? 2 : 10, L.y + 4, L.g === 0 ? "dev" : short(L.wallet));
   }
   const color = (gi) => css(GROUPS[gi][1]), rr = (sol) => Math.max(3.5, Math.min(11, 3 + 3.2 * Math.sqrt(sol)));
   const marks = [], holds = [], items = [];
@@ -476,7 +481,7 @@ function renderReplay() {
     let open = null;
     const bar = (from, to, after) => { const a = s("line", { x1: x(from), x2: x(Math.min(to, T_MAX)), y1: L.y, y2: L.y, stroke: color(2), "stroke-width": 2, "stroke-linecap": "round", opacity: after ? 0.3 : 0.55 }, g); holds.push({ el: a, from, to: Math.min(to, T_MAX) }); };
     for (const t of r.tr) if (t[1] === L.k) { if (t[2] && open === null) open = t[0]; if (t[5] && open !== null) { bar(open, t[0], false); open = null; } }
-    if (open !== null) { bar(open, r.cov, false); const ls = L.w[5]; if (ls !== null && ls > r.cov) { bar(r.cov, ls, true); if (ls > T_MAX) txt(g, W - m.r + 6, L.y + 4, `out ${ls} s`); } }
+    if (open !== null) { bar(open, r.cov, false); const ls = L.w[5]; if (ls !== null && ls > r.cov) { bar(r.cov, ls, true); if (ls > T_MAX) txt(g, W - m.r + 4, L.y + 4, narrow ? `${ls}s` : `out ${ls} s`); } }
   }
   const addMark = (L, tx, buy, sol, extra) => {
     if (tx > T_MAX) return;
@@ -490,13 +495,13 @@ function renderReplay() {
   for (const t of r.tr) { if (t[1] < 0) continue; const L = laneOfK.get(t[1]); if (L) addMark(L, t[0], t[2], t[3]); }
   for (const t of r.dv) addMark(devLane, t[0], t[1], t[2]);
   const later = r.dv.filter((t) => t[0] > T_MAX);
-  if (later.length) txt(g, W - m.r + 6, devLane.y + 4, `+${later.length} later`);
+  if (later.length) txt(g, W - m.r + 4, devLane.y + 4, narrow ? `+${later.length}` : `+${later.length} later`);
   // Vertical rules: the dev's first sell and the bots' median first sell.
   const devSell = r.dv.find((t) => !t[1]);
   const botFs = r.w.filter((w) => w[1] === 2 && w[4] !== null).map((w) => w[4]);
   const rules = [];
-  if (devSell && devSell[0] <= T_MAX) rules.push([devSell[0], "--dev", `dev's first sell ${Math.floor(devSell[0])} s`]);
-  if (botFs.length >= 2 && med(botFs) <= T_MAX) rules.push([med(botFs), "--bot", `half its bots out ${med(botFs)} s`]);
+  if (devSell && devSell[0] <= T_MAX) rules.push([devSell[0], "--dev", narrow ? `dev sells ${Math.floor(devSell[0])} s` : `dev's first sell ${Math.floor(devSell[0])} s`]);
+  if (botFs.length >= 2 && med(botFs) <= T_MAX) rules.push([med(botFs), "--bot", narrow ? `½ bots out ${med(botFs)} s` : `half its bots out ${med(botFs)} s`]);
   else if (botFs.length >= 2) txt(g, W - m.r + 6, H - 12, `half its bots out ${med(botFs)} s →`, { class: "ink", "text-anchor": "end" });
   rules.sort((p, q) => p[0] - q[0]).forEach(([v, c, lab], k) => {
     s("line", { x1: x(v), x2: x(v), y1: top + curveH + 18, y2: H - 26, stroke: css(c), "stroke-width": 1.5 }, g);

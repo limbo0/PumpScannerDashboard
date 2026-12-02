@@ -4,7 +4,13 @@ One page to *see* the data that [pump-research](https://github.com/limbo0/pump-r
 Pump.fun launch, when the dev sold against the bots, and whether the round-amount edge is holding. It is built from on-chain facts only
 (pump-research's ledgers, early-buyer files and bots file); nothing is simulated or estimated. It never signs or sends a transaction.
 
-## Use
+## Live page
+
+**https://limbo0.github.io/PumpScannerDashboard/** (phone and laptop). The `pages` workflow rebuilds it from pump-research's newest data every
+3 hours, on every push to `main`, and on demand (Actions → pages → Run workflow). It is published only when `npm run check` passes.
+The page is public, like pump-research's data it is built from; it asks search engines not to index it (`noindex`).
+
+## Use locally
 
 ```bash
 git clone --recurse-submodules https://github.com/limbo0/PumpScannerDashboard.git

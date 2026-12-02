@@ -20,7 +20,9 @@ match pump-research's (its modules need them); keep them in step with the pinned
 ## Rules
 - Facts only: outcomes from the ledger (`summarize`), labels from `labelBuyers`; nothing simulated or estimated on the page. Label anything else as such.
 - Never sign or send transactions; no keypairs, no RPC keys (this repo needs no RPC at all).
-- `data/` and `dist/` are gitignored: they hold full wallet addresses. Never commit them, and don't publish the page without the owner's decision.
+- `data/` and `dist/` are gitignored: they hold full wallet addresses. Never commit them. The owner chose to publish the page on GitHub Pages
+  (2026-12-02): `.github/workflows/pages.yml` rebuilds it every 3 hours and on push, and deploys only when `npm run check` passes. Check the page at
+  phone width (390 px) after layout changes: it must not scroll sideways, and taps must show what hovers show.
 - Times people read are IST (UTC+05:30), via pump-research's `src/time.ts`.
 - Text from the data (coin symbols, names) is untrusted: the page inserts it with `textContent`, and `build.ts` escapes `<` in the embedded JSON.
 - Before committing: `npm run fetch-data` (if `./data` is stale) and `npm run check`.
