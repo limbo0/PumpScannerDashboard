@@ -1,0 +1,35 @@
+name: notify-dashboard
+
+# For pump-research (not this repo): copy to pump-research's .github/workflows/notify-dashboard.yml on BOTH its `main` and `data` branches.
+# Tells PumpScannerDashboard (https://limbo0.github.io/PumpScannerDashboard/, the page that shows this repo's data) about each new commit, so
+# the page follows it within minutes: it starts that repo's watch-upstream workflow, which reads this repo's public branches and rebuilds
+# what changed. It checks nothing out and sends nothing but that request.
+# - A push runs the workflows of the pushed commit, so this file must be on `data` too, or the collector's pushes there start nothing.
+# - Pushes made by this repo's own workflows (with their GITHUB_TOKEN) start no workflows, so the runs of the workflows that push to `data`
+#   are followed as well (workflow_run, read from main only).
+# Needs the repository secret DASHBOARD_TOKEN: a fine-grained personal access token for limbo0/PumpScannerDashboard only, with the one
+# permission Actions: Read and write. Without it, this does nothing.
+on:
+  push:
+  workflow_run:
+    workflows: [collect, early-buyers, ledger]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: notify-dashboard
+  cancel-in-progress: true
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Start PumpScannerDashboard's watch-upstream
+        env:
+          GH_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::The DASHBOARD_TOKEN secret is not set, so the dashboard was not told about this commit."; exit 0; fi
+          gh workflow run watch-upstream.yml -R limbo0/PumpScannerDashboard --ref main
+          echo "Told PumpScannerDashboard ($GITHUB_EVENT_NAME on $GITHUB_REF_NAME)."

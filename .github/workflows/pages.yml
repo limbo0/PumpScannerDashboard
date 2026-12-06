@@ -4,7 +4,8 @@ name: pages
 # https://limbo0.github.io/PumpScannerDashboard/
 # Read-only: no secrets and no RPC; the data comes from pump-research's public `data` branch.
 # The page is published only if `npm run check` passes (its numbers match pump-research's own bots report).
-# Runs on push to main, by hand, and when watch-upstream.yml sees a new commit on pump-research's data branch (it starts this workflow).
+# Runs on push to main, by hand, when watch-upstream.yml sees a new commit on pump-research's data branch, and when bump-upstream.yml has
+# moved the page's code to a new pump-research main commit (both start this workflow).
 on:
   push:
     branches: [main]

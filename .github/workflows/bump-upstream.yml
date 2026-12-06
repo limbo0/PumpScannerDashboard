@@ -1,0 +1,124 @@
+name: bump-upstream
+
+# Moves the page's code to a pump-research `main` commit: vendor/pump-research (the submodule whose functions the page imports) and, in step
+# with it, the dependencies and lockfile. watch-upstream starts it for each new main commit; it can also be run by hand (empty sha = main).
+#  - `verify` (read-only) checks the commit out, runs `npm ci`, `npm run fetch-data` and `npm run check`: types, and the page's numbers against
+#    pump-research's own bots report at that commit, on its newest data.
+#  - `commit` runs only if all of that passed. It runs none of pump-research's code: it records the new submodule commit (and dependencies)
+#    on main, then starts `pages` to rebuild the page with it.
+# If the check fails, the pin stays where it is (the page keeps following new data with the code it has) and the run fails, so it shows
+# red under Actions → bump-upstream. The next main commit is tried again; Re-run tries the same one.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "pump-research main commit (full sha); empty = the newest"
+        required: false
+        default: ""
+
+# watch-upstream finds the run for a commit by this name.
+run-name: bump pump-research to ${{ inputs.sha || 'main' }}
+
+permissions:
+  contents: read
+
+# One at a time, in order; a newer request waits for the running one (and replaces an older one that is still waiting).
+concurrency:
+  group: bump-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/limbo0/pump-research.git
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.move.outputs.sha }}
+      data: ${{ steps.data.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Move vendor/pump-research to the commit
+        id: move
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SHA" ] && ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::sha must be a full 40-character commit id"; exit 1; fi
+          git -C vendor/pump-research fetch --quiet --depth 1 origin "${SHA:-main}"
+          git -C vendor/pump-research checkout --quiet --detach FETCH_HEAD
+          sha=$(git -C vendor/pump-research rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "pump-research: $(git rev-parse --short HEAD:vendor/pump-research) → ${sha:0:7}"
+          npm run --silent sync-deps
+          git diff --stat -- package.json package-lock.json
+
+      - run: npm ci
+
+      - name: Fetch pump-research's data
+        id: data
+        run: |
+          npm run fetch-data
+          echo "sha=$(jq -r .sha data/source.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Check (types, and the page against pump-research's bots report at this commit)
+        run: npm run check
+
+  commit:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # commit the new submodule commit to main
+      actions: write    # start pages
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.verify.outputs.sha }}
+      DATA: ${{ needs.verify.outputs.data }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          submodules: true
+
+      - name: Commit the new pump-research commit to main
+        id: commit
+        run: |
+          set -euo pipefail
+          old=$(git rev-parse HEAD:vendor/pump-research)
+          if [ "$old" = "$SHA" ]; then echo "main is already on pump-research@${SHA:0:7}"; echo "pushed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # Never move the pin backwards (if main was moved by hand past this commit while it was checked).
+          rel=$(gh api "repos/limbo0/pump-research/compare/$old...$SHA" --jq .status 2>/dev/null || echo unknown)
+          if [ "$rel" = "behind" ]; then echo "main is on pump-research@${old:0:7}, which is newer than ${SHA:0:7}: nothing to do"; echo "pushed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+
+          git -C vendor/pump-research fetch --quiet --depth 1 origin "$SHA"
+          git -C vendor/pump-research checkout --quiet --detach "$SHA"
+          node scripts/sync-deps.js
+          git add vendor/pump-research package.json package-lock.json
+          deps=""; if ! git diff --cached --quiet -- package.json package-lock.json; then deps="Dependencies and package-lock.json follow pump-research's."; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet \
+            -m "Follow pump-research main to ${SHA:0:7}" \
+            -m "pump-research ${old:0:7} → ${SHA:0:7}: https://github.com/limbo0/pump-research/compare/$old...$SHA
+          npm run check passed with it on pump-research data@${DATA:0:7}: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          $deps"
+          for i in 1 2 3; do
+            if git push --quiet origin HEAD:main; then echo "pushed=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep $((i * 10)); git fetch --quiet origin main; git rebase --quiet origin/main
+          done
+          echo "::error::could not push to main"; exit 1
+
+      # A push made with this workflow's token starts no workflows, so start pages here.
+      - name: Rebuild the page with the new code
+        if: steps.commit.outputs.pushed == 'yes'
+        run: |
+          gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
+          echo "::notice::The page's code now follows pump-research@${SHA:0:7}; started pages to rebuild it."

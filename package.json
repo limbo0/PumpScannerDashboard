@@ -7,7 +7,8 @@
     "fetch-data": "tsx src/fetch-data.ts",
     "build": "tsx src/build.ts",
     "check": "tsx src/check.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "sync-deps": "node scripts/sync-deps.js"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",
